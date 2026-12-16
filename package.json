@@ -1,0 +1,70 @@
+{
+    "name": "live-embed",
+    "displayName": "LiveEmbed",
+    "description": "Live preview of Discord bot embeds",
+    "version": "0.3.0",
+    "publisher": "miraii-x64",
+    "license": "MIT",
+    "repository": "https://github.com/miraii-x64/LiveEmbed",
+    "categories": [
+        "Other"
+    ],
+    "keywords": [
+        "discord",
+        "discord.js",
+        "embed",
+        "preview"
+    ],
+    "engines": {
+        "vscode": "^1.105.0"
+    },
+    "activationEvents": [
+        "onWebviewPanel:live_embed"
+    ],
+    "main": "extension.js",
+    "contributes": {
+        "commands": [
+            {
+                "command": "live_embed.open",
+                "title": "LiveEmbed: Open"
+            }
+        ],
+        "keybindings": [
+            {
+                "command": "live_embed.open",
+                "key": "ctrl+k ctrl+e",
+                "mac": "cmd+k cmd+e",
+                "when": "editorLangId =~ /^(javascript|typescript)(react)?$/"
+            }
+        ],
+        "menus": {
+            "editor/context": [
+                {
+                    "command": "live_embed.open",
+                    "when": "editorLangId =~ /^(javascript|typescript)(react)?$/",
+                    "group": "z_commands"
+                }
+            ]
+        },
+        "configuration": {
+            "title": "LiveEmbed",
+            "properties": {
+                "live_embed.module_style": {
+                    "type": "string",
+                    "enum": [
+                        "auto",
+                        "require",
+                        "import"
+                    ],
+                    "default": "auto",
+                    "description": "How the discord.js import is written when inserting code. Auto follows the current file."
+                },
+                "live_embed.show_status_bar": {
+                    "type": "boolean",
+                    "default": true,
+                    "description": "Show a LiveEmbed shortcut in the status bar when a JavaScript or TypeScript file is active."
+                }
+            }
+        }
+    }
+}
