@@ -3,11 +3,11 @@
 ## Features
 > Discord-style preview of embeds, buttons, select menus and modals \
 > Components V2: containers, text, sections, galleries and separators \
-> Previews mentions, custom emojis and timestamps \
+> Previews mentions, custom emojis and timestamps 
 
 > Checks your message for invalid URLs and Discord limits \
 > Generates discord.js code, the matching interaction handler, or raw JSON \
-> Inserts at your cursor and adds the missing imports at the top of the file \
+> Inserts at your cursor and adds the missing imports at the top of the file 
 
 > Works in JavaScript and TypeScript, with `require` or `import` \
 > Keeps your draft between sessions \
