@@ -624,6 +624,31 @@
             }
         }
 
+        img[data-spoiler],
+        .v2_file[data-spoiler] {
+            filter: blur(14px);
+            cursor: pointer;
+        }
+
+        #v2_card[data-spoiler]>* {
+            filter: blur(8px);
+            cursor: pointer;
+        }
+
+        .v2_file {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            padding: 10px 12px;
+            border: 1px solid var(--line_color);
+            border-radius: 8px;
+
+            & svg {
+                width: 20px;
+                height: 20px;
+            }
+        }
+
         .info_list {
             display: grid;
             gap: 6px;
@@ -1180,12 +1205,15 @@
                 <li>Replaces the message text and the embed. The accent color is set in the Embed tab, and buttons from
                     the Components tab are added at the end.</li>
             </ul>
+            <label class="switch"><input name="accent" type="checkbox" checked>Accent color</label>
+            <label class="switch"><input name="container_spoiler" type="checkbox">Spoiler the container</label>
             <div id="v2_list" class="item_list"></div>
 
             <div class="add_row">
                 <button type="button" data-add="text"><i data-lucide="plus"></i>Text</button>
                 <button type="button" data-add="section"><i data-lucide="plus"></i>Section</button>
                 <button type="button" data-add="gallery"><i data-lucide="plus"></i>Gallery</button>
+                <button type="button" data-add="file"><i data-lucide="plus"></i>File</button>
                 <button type="button" data-add="separator"><i data-lucide="plus"></i>Separator</button>
             </div>
         </section>
@@ -1300,11 +1328,15 @@
             return value?.startsWith("https://") ? value : "";
         };
 
-        const v2_types = ["text", "separator", "section", "gallery"];
+        const v2_types = ["text", "separator", "section", "gallery", "file"];
 
         const drawable = (blocks) => {
             return blocks.filter((block) => {
-                return block.type !== "gallery" || block.urls.length;
+                if (block.type === "gallery") {
+                    return block.urls.length;
+                }
+
+                return block.type !== "file" || block.attachment;
             });
         };
 
@@ -1500,13 +1532,21 @@
                 { key: "content", hint: "Markdown text", max: 4000, area: true },
                 { key: "accessory", choices: ["Thumbnail", "Button"] },
                 { key: "thumbnail", hint: "Thumbnail URL (https)", show: (item) => { return item.accessory === "Thumbnail"; } },
+                { key: "alt", hint: "Thumbnail description", max: 1024, show: (item) => { return item.accessory === "Thumbnail"; } },
+                { key: "spoiler", hint: "Spoiler thumbnail", toggle: true, show: (item) => { return item.accessory === "Thumbnail"; } },
                 { key: "style", choices: ["Primary", "Secondary", "Success", "Danger", "Link"], show: (item) => { return item.accessory === "Button"; } },
                 { key: "label", hint: "Button label", max: 80, show: (item) => { return item.accessory === "Button"; } },
                 { key: "target", hint: "Custom ID, or URL for Link", max: 512, show: (item) => { return item.accessory === "Button"; } }
             ],
 
             gallery: [
-                { key: "urls", hint: "One image URL per line (10 max)", area: true }
+                { key: "urls", hint: "One image per line: URL | description (10 max)", area: true },
+                { key: "spoiler", hint: "Spoiler", toggle: true }
+            ],
+
+            file: [
+                { key: "name", hint: "Attachment name, like report.pdf", max: 100 },
+                { key: "spoiler", hint: "Spoiler", toggle: true }
             ],
 
             dropdown: [
@@ -1581,7 +1621,7 @@
                 });
 
                 this.items.push(item);
-                const lists = { field: "#field_list", input: "#input_list", text: "#v2_list", separator: "#v2_list", section: "#v2_list", gallery: "#v2_list" };
+                const lists = { field: "#field_list", input: "#input_list", text: "#v2_list", separator: "#v2_list", section: "#v2_list", gallery: "#v2_list", file: "#v2_list" };
 
                 document.querySelector(lists[type] || "#component_list").append(node);
                 this.refresh(rows, item);
@@ -1697,10 +1737,24 @@
                             return line.trim();
                         }).filter(Boolean);
 
+                        const entries = lines.map((line) => {
+                            const [url, ...description] = line.split("|");
+
+                            return { url: url.trim(), description: description.join("|").trim() };
+                        });
+
                         block.lines = lines.length;
-                        block.urls = lines.filter((line) => {
-                            return pick_url(line);
+                        block.items = entries.filter((entry) => {
+                            return pick_url(entry.url);
                         }).slice(0, 10);
+
+                        block.urls = block.items.map((entry) => {
+                            return entry.url;
+                        });
+                    }
+
+                    if (item.type === "file") {
+                        block.attachment = item.name.trim();
                     }
 
                     return block;
@@ -1854,7 +1908,8 @@
                     return this.block(block);
                 }), ...this.row_nodes(rows)] : [];
 
-                card.style.borderLeftColor = data.color;
+                card.style.borderLeftColor = data.accent ? data.color : "transparent";
+                card.toggleAttribute("data-spoiler", is_v2 && data.container_spoiler);
                 card.replaceChildren(...nodes);
                 card.hidden = !nodes.length;
             }
@@ -1869,10 +1924,28 @@
                     return line;
                 }
 
+                const picture = (url, description, spoiler) => {
+                    const image = create("img", { src: url, alt: description || "" });
+
+                    image.toggleAttribute("data-spoiler", Boolean(spoiler));
+
+                    return image;
+                };
+
                 if (block.type === "gallery") {
-                    return create("div", { className: "v2_gallery" }, block.urls.map((url) => {
-                        return create("img", { src: url, alt: "" });
+                    return create("div", { className: "v2_gallery" }, block.items.map((entry) => {
+                        return picture(entry.url, entry.description, block.spoiler);
                     }));
+                }
+
+                if (block.type === "file") {
+                    const icon = create("i");
+                    const file = create("div", { className: "v2_file" }, [icon, create("span", { textContent: block.attachment })]);
+
+                    icon.dataset.lucide = "file";
+                    file.toggleAttribute("data-spoiler", block.spoiler);
+
+                    return file;
                 }
 
                 const text = create("div", { className: "markdown" });
@@ -1883,7 +1956,7 @@
                     return text;
                 }
 
-                const accessory = block.button ? this.button(block.button) : create("img", { src: block.thumbnail_url, alt: "" });
+                const accessory = block.button ? this.button(block.button) : picture(block.thumbnail_url, block.alt, block.spoiler);
 
                 return create("div", { className: "v2_section" }, [text, accessory]);
             }
@@ -2143,39 +2216,57 @@
                 }
 
                 if (block.type === "gallery") {
-                    const items = block.urls.map((url) => {
-                        return `            new MediaGalleryItemBuilder().setURL(${this.text(url)})`;
+                    const items = block.items.map((entry) => {
+                        const description = entry.description ? `.setDescription(${this.text(entry.description)})` : "";
+
+                        return `            new MediaGalleryItemBuilder().setURL(${this.text(entry.url)})${description}${block.spoiler ? ".setSpoiler(true)" : ""}`;
                     }).join(",\n");
 
                     return `.addMediaGalleryComponents(\n        new MediaGalleryBuilder().addItems(\n${items}\n        )\n    )`;
                 }
 
+                if (block.type === "file") {
+                    return `.addFileComponents(new FileBuilder().setURL(${this.text(`attachment://${block.attachment}`)})${block.spoiler ? ".setSpoiler(true)" : ""})`;
+                }
+
                 const { button } = block;
+                const thumbnail = `${block.alt ? `.setDescription(${this.text(block.alt)})` : ""}${block.spoiler ? ".setSpoiler(true)" : ""}`;
 
                 const accessory = button ? `.setButtonAccessory(new ButtonBuilder()${[
                     button.url ? `.setURL(${this.text(button.url)})` : `.setCustomId(${this.text(button.id)})`,
                     button.label && `.setLabel(${this.text(button.label)})`,
                     `.setStyle(ButtonStyle.${button.style})`
-                ].filter(Boolean).join("")})` : `.setThumbnailAccessory(new ThumbnailBuilder().setURL(${this.text(block.thumbnail_url)}))`;
+                ].filter(Boolean).join("")})` : `.setThumbnailAccessory(new ThumbnailBuilder().setURL(${this.text(block.thumbnail_url)})${thumbnail})`;
 
                 return `.addSectionComponents(\n        new SectionBuilder()\n            .addTextDisplayComponents(${text(block.content)})\n            ${accessory}\n    )`;
             }
 
             build_v2(data, blocks, rows) {
                 const calls = [
-                    `.setAccentColor(0x${data.color.slice(1)})`,
+                    data.accent ? `.setAccentColor(0x${data.color.slice(1)})` : "",
+                    data.container_spoiler ? ".setSpoiler(true)" : "",
                     ...drawable(blocks).map((block) => {
                         return this.block(block);
                     }),
                     ...rows.map((_, index) => {
                         return `.addActionRowComponents(row_${index + 1})`;
                     })
-                ];
+                ].filter(Boolean);
 
                 const container = `const container = new ContainerBuilder()\n    ${this.chain(calls, "    ")};`;
                 const flags = data.ephemeral ? "MessageFlags.IsComponentsV2 | MessageFlags.Ephemeral" : "MessageFlags.IsComponentsV2";
 
-                return this.wrap([...this.row_code(rows), container, `await ${data.method}({ components: [container], flags: ${flags} });`]);
+                const files = [...new Set(drawable(blocks).filter((block) => {
+                    return block.type === "file";
+                }).map((block) => {
+                    return block.attachment;
+                }))].map((name) => {
+                    return `{ attachment: ${this.text(`./${name}`)}, name: ${this.text(name)} }`;
+                });
+
+                const upload = files.length ? `, files: [${files.join(", ")}]` : "";
+
+                return this.wrap([...this.row_code(rows), container, `await ${data.method}({ components: [container], flags: ${flags}${upload} });`]);
             }
 
             json_v2(data, blocks) {
@@ -2192,20 +2283,24 @@
 
                     if (block.type === "gallery") {
                         return {
-                            type: 12, items: block.urls.map((url) => {
-                                return { media: { url } };
+                            type: 12, items: block.items.map((entry) => {
+                                return { media: { url: entry.url }, ...(entry.description && { description: entry.description }), ...(block.spoiler && { spoiler: true }) };
                             })
                         };
                     }
 
+                    if (block.type === "file") {
+                        return { type: 13, file: { url: `attachment://${block.attachment}` }, spoiler: Boolean(block.spoiler) };
+                    }
+
                     const { button } = block;
                     const link = button?.url ? { url: button.url } : { custom_id: button?.id };
-                    const accessory = button ? { type: 2, style: styles[button.style], label: button.label, ...link } : { type: 11, media: { url: block.thumbnail_url } };
+                    const accessory = button ? { type: 2, style: styles[button.style], label: button.label, ...link } : { type: 11, media: { url: block.thumbnail_url }, ...(block.alt && { description: block.alt }), ...(block.spoiler && { spoiler: true }) };
 
                     return { type: 9, components: [{ type: 10, content: block.content }], accessory };
                 });
 
-                return JSON.stringify({ flags: data.ephemeral ? 32832 : 32768, components: [{ type: 17, accent_color: parseInt(data.color.slice(1), 16), components }] }, null, 4);
+                return JSON.stringify({ flags: data.ephemeral ? 32832 : 32768, components: [{ type: 17, ...(data.accent && { accent_color: parseInt(data.color.slice(1), 16) }), ...(data.container_spoiler && { spoiler: true }), components }] }, null, 4);
             }
 
             build(data, fields, rows) {
@@ -2270,7 +2365,7 @@
 
             wrap(blocks) {
                 const body = blocks.join("\n\n");
-                const known = ["ActionRowBuilder", "ButtonBuilder", "ButtonStyle", "ChannelSelectMenuBuilder", "ContainerBuilder", "EmbedBuilder", "Events", "LabelBuilder", "MediaGalleryBuilder", "MediaGalleryItemBuilder", "MessageFlags", "ModalBuilder", "RoleSelectMenuBuilder", "SectionBuilder", "SeparatorBuilder", "SeparatorSpacingSize", "StringSelectMenuBuilder", "TextDisplayBuilder", "TextInputBuilder", "TextInputStyle", "ThumbnailBuilder", "UserSelectMenuBuilder"];
+                const known = ["ActionRowBuilder", "ButtonBuilder", "ButtonStyle", "ChannelSelectMenuBuilder", "ContainerBuilder", "EmbedBuilder", "Events", "FileBuilder", "LabelBuilder", "MediaGalleryBuilder", "MediaGalleryItemBuilder", "MessageFlags", "ModalBuilder", "RoleSelectMenuBuilder", "SectionBuilder", "SeparatorBuilder", "SeparatorSpacingSize", "StringSelectMenuBuilder", "TextDisplayBuilder", "TextInputBuilder", "TextInputStyle", "ThumbnailBuilder", "UserSelectMenuBuilder"];
                 const builders = known.filter((name) => {
                     return new RegExp(`\\b${name}\\b`).test(body);
                 }).join(", ");
@@ -2325,7 +2420,7 @@
 
                 if (mode === "v2") {
                     const drawn = drawable(blocks);
-                    const weights = { text: 1, separator: 1, gallery: 1, section: 3 };
+                    const weights = { text: 1, separator: 1, gallery: 1, section: 3, file: 1 };
 
                     const total = 1 + drawn.reduce((sum, block) => {
                         return sum + weights[block.type];
@@ -2362,6 +2457,18 @@
                             warn("A gallery has no valid image URL, it is skipped.");
                         } else if (block.lines > block.urls.length) {
                             warn("Gallery URLs must start with https://, and a gallery holds 10 images at most.");
+                        }
+                    });
+
+                    blocks.forEach((block) => {
+                        if (block.type === "file" && !block.attachment) {
+                            warn("A file block needs an attachment name, it is skipped.");
+                        }
+
+                        if (block.type === "gallery" && block.items.some((entry) => {
+                            return entry.description.length > 1024;
+                        })) {
+                            warn("An image description is longer than 1024 characters.");
                         }
                     });
 
@@ -2638,14 +2745,16 @@
                 Object.entries(saved.form || {}).forEach(([name, value]) => {
                     const field = this.form.elements[name];
 
-                    if (field && "value" in field) {
+                    if (field && "value" in field && field.type !== "checkbox") {
                         field.value = value;
                     }
                 });
 
-                ["ephemeral", "timestamp"].forEach((name) => {
+                ["ephemeral", "timestamp", "container_spoiler"].forEach((name) => {
                     this.form.elements[name].checked = saved.form?.[name] === "on";
                 });
+
+                this.form.elements.accent.checked = saved.form?.accent !== "off";
 
                 (saved.items || []).forEach(({ type, ...values }) => {
                     if (schemas[type]) {
@@ -2704,6 +2813,10 @@
                     this.reset();
                 });
 
+                document.querySelector("#v2_card").addEventListener("click", (event) => {
+                    event.target.closest("[data-spoiler]")?.removeAttribute("data-spoiler");
+                });
+
                 document.querySelector("#warn_button").addEventListener("click", () => {
                     document.querySelector("[data-tab=info]").click();
                 });
@@ -2743,6 +2856,8 @@
                 data.modal_title = data.modal_title || "My modal";
                 data.modal_id = data.modal_id || "modal_1";
                 data.layout = data.layout === "v2" ? "v2" : "classic";
+                data.accent = Boolean(data.accent);
+                data.container_spoiler = Boolean(data.container_spoiler);
 
                 return data;
             }
@@ -2778,7 +2893,7 @@
                 const mode = this.side_bar?.tab === "modal" ? "modal" : data.layout;
 
                 this.show_checks(this.validator.check({ mode, data, fields, rows, blocks, inputs: this.items.inputs(), form: this.form, size }));
-                this.vscode?.setState({ form: Object.fromEntries(new FormData(this.form)), items: this.items.export() });
+                this.vscode?.setState({ form: { ...Object.fromEntries(new FormData(this.form)), accent: this.form.elements.accent.checked ? "on" : "off" }, items: this.items.export() });
             }
 
             show_checks(list) {
